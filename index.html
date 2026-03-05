@@ -1,0 +1,866 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Timer + Stopwatch</title>
+  <style>
+    :root {
+      --bg: #f3f5f7;
+      --card: #ffffffcc;
+      --text: #1b1f24;
+      --muted: #6d7784;
+      --accent: #1f6feb;
+      --accent-soft: #d9e8ff;
+      --danger: #d84f45;
+      --ring: 0 0 0 3px #1f6feb33;
+      --timer-scale: 1;
+      --min-app-width: 740px;
+      --min-app-height: 700px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      display: grid;
+      place-items: center;
+      background:
+        radial-gradient(1200px 700px at -10% -20%, #dce8ff 5%, transparent 55%),
+        radial-gradient(1000px 500px at 110% 120%, #e8f7ef 15%, transparent 60%),
+        var(--bg);
+      color: var(--text);
+      font-family: "DM Sans", "Segoe UI", sans-serif;
+      padding: 24px;
+    }
+
+    .app {
+      width: min(760px, calc(100vw - 48px));
+      height: min(760px, calc(100dvh - 48px));
+      min-width: min(var(--min-app-width), calc(100vw - 24px));
+      min-height: min(var(--min-app-height), calc(100dvh - 24px));
+      overflow: hidden;
+      border-radius: 24px;
+      background: var(--card);
+      backdrop-filter: blur(10px);
+      box-shadow: 0 18px 60px #0000001a;
+      border: 1px solid #ffffff;
+      display: grid;
+      place-items: center;
+      padding: 14px;
+      position: relative;
+    }
+
+    .app-inner {
+      width: 700px;
+      padding: 24px;
+      transform-origin: center center;
+      will-change: transform;
+    }
+
+    .resize-handle {
+      position: absolute;
+      right: 8px;
+      bottom: 8px;
+      width: 18px;
+      height: 18px;
+      border: 0;
+      border-radius: 4px;
+      background:
+        linear-gradient(135deg, transparent 45%, #8b99ac 46%, #8b99ac 54%, transparent 55%),
+        linear-gradient(135deg, transparent 66%, #8b99ac 67%, #8b99ac 74%, transparent 75%);
+      opacity: 0.55;
+      cursor: nwse-resize;
+      padding: 0;
+      user-select: none;
+      touch-action: none;
+    }
+
+    .resize-handle:hover {
+      opacity: 0.9;
+    }
+
+    .top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+
+    .label {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .mode-switch {
+      display: flex;
+      gap: 8px;
+      background: #eff3f8;
+      border-radius: 999px;
+      padding: 4px;
+    }
+
+    .mode {
+      border: 0;
+      border-radius: 999px;
+      padding: 8px 14px;
+      background: transparent;
+      color: #344353;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .mode.active {
+      background: #ffffff;
+      color: #173764;
+      box-shadow: 0 2px 10px #00000014;
+    }
+
+    .timer-shell {
+      width: min(520px, 100%);
+      margin: 0 auto;
+      border-radius: 16px;
+      border: 1px solid #dbe4ef;
+      background: #f8fafc;
+      padding: 12px;
+    }
+
+    .display {
+      margin: 0;
+      height: 100%;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: clamp(4px, 1.2vw, 10px);
+      font-variant-numeric: tabular-nums;
+      user-select: none;
+      line-height: 1;
+    }
+
+    .digit {
+      border: 0;
+      background: transparent;
+      color: var(--text);
+      font: inherit;
+      font-size: calc(clamp(2.1rem, 8vw, 5.2rem) * var(--timer-scale));
+      width: 0.8em;
+      padding: 0;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: transform 160ms ease, background-color 160ms ease, color 160ms ease;
+    }
+
+    .digit:hover {
+      transform: translateY(-1px);
+      background: #eef2f7;
+    }
+
+    .digit.active {
+      background: var(--accent-soft);
+      color: #0f4cb0;
+      box-shadow: var(--ring);
+      transform: translateY(-1px);
+    }
+
+    .colon {
+      font-size: calc(clamp(1.9rem, 7.4vw, 4.8rem) * var(--timer-scale));
+      color: #7a8593;
+      margin: 0 0.02em;
+      transform: translateY(-0.03em);
+      transition: color 180ms ease;
+    }
+
+    .display.time-ended .digit,
+    .display.time-ended .colon {
+      color: #bf2f2f;
+      animation: flash-end 440ms ease-in-out 6;
+    }
+
+    @keyframes flash-end {
+      0%,
+      100% { opacity: 1; }
+      50% { opacity: 0.26; }
+    }
+
+    .preset-row {
+      margin-top: 18px;
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .preset {
+      border: 0;
+      border-radius: 999px;
+      background: #eaf2ff;
+      color: #1754b0;
+      padding: 8px 14px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 160ms ease;
+    }
+
+    .preset:hover,
+    .controls button:hover,
+    .pad:hover {
+      transform: translateY(-1px);
+    }
+
+    .controls {
+      margin-top: 18px;
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .controls button {
+      border: 0;
+      border-radius: 999px;
+      padding: 11px 18px;
+      font-size: 0.98rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      transition: transform 160ms ease, opacity 160ms ease;
+    }
+
+    #startPause {
+      background: var(--accent);
+      color: #ffffff;
+      min-width: 126px;
+    }
+
+    #reset {
+      background: #e9edf2;
+      color: #27303a;
+      min-width: 108px;
+    }
+
+    #clear {
+      background: #fdeaea;
+      color: var(--danger);
+      min-width: 108px;
+    }
+
+    .editor {
+      margin-top: 18px;
+      display: grid;
+      gap: 10px;
+      justify-items: center;
+    }
+
+    .editor-label {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .keypad {
+      width: min(280px, 100%);
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .pad {
+      border: 0;
+      border-radius: 12px;
+      padding: 10px 0;
+      background: #f0f3f7;
+      color: #223040;
+      font-size: 1.05rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 140ms ease, background-color 140ms ease;
+    }
+
+    .pad.zero {
+      grid-column: 2;
+    }
+
+    .digit:focus-visible,
+    .preset:focus-visible,
+    .mode:focus-visible,
+    .pad:focus-visible,
+    .controls button:focus-visible {
+      outline: none;
+      box-shadow: var(--ring);
+    }
+
+    .hint {
+      margin-top: 14px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.9rem;
+      line-height: 1.35;
+    }
+
+    .hidden {
+      display: none;
+    }
+
+    @media (max-width: 560px) {
+      .app {
+        width: calc(100vw - 24px);
+        height: calc(100dvh - 24px);
+        padding: 10px;
+      }
+
+      .app-inner {
+        width: 640px;
+      }
+
+      .app { border-radius: 20px; }
+      .digit { width: 0.75em; }
+      .timer-shell { min-height: 76px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app" id="appRoot" aria-label="Timer and stopwatch application" title="Drag this corner to resize">
+    <div class="app-inner" id="appInner">
+    <div class="top">
+      <p class="label" id="titleLabel">Countdown Timer</p>
+      <div class="mode-switch" role="tablist" aria-label="Mode selector">
+        <button class="mode active" type="button" id="timerModeBtn" role="tab" aria-selected="true">Timer</button>
+        <button class="mode" type="button" id="stopwatchModeBtn" role="tab" aria-selected="false">Stopwatch</button>
+      </div>
+    </div>
+
+    <div class="timer-shell" id="timerShell">
+      <h1 class="display" id="display" aria-live="polite">
+        <button class="digit" data-index="0" aria-label="Hours tens">0</button>
+        <button class="digit" data-index="1" aria-label="Hours ones">0</button>
+        <span class="colon" aria-hidden="true">:</span>
+        <button class="digit" data-index="2" aria-label="Minutes tens">0</button>
+        <button class="digit" data-index="3" aria-label="Minutes ones">0</button>
+        <span class="colon" aria-hidden="true">:</span>
+        <button class="digit" data-index="4" aria-label="Seconds tens">0</button>
+        <button class="digit" data-index="5" aria-label="Seconds ones">0</button>
+      </h1>
+    </div>
+
+    <div class="preset-row" id="presetRow" aria-label="Preset timer durations">
+      <button class="preset" type="button" data-seconds="30">30s</button>
+      <button class="preset" type="button" data-seconds="60">1m</button>
+      <button class="preset" type="button" data-seconds="300">5m</button>
+      <button class="preset" type="button" data-seconds="600">10m</button>
+      <button class="preset" type="button" data-seconds="1500">25m</button>
+    </div>
+
+    <div class="controls">
+      <button id="startPause" type="button">Start</button>
+      <button id="reset" type="button">Reset</button>
+      <button id="clear" type="button">Clear</button>
+    </div>
+
+    <div class="editor" id="editor" aria-label="Mouse number pad">
+      <p class="editor-label">Click a digit then tap numbers</p>
+      <div class="keypad" aria-label="Number pad">
+        <button class="pad" type="button" data-digit="1">1</button>
+        <button class="pad" type="button" data-digit="2">2</button>
+        <button class="pad" type="button" data-digit="3">3</button>
+        <button class="pad" type="button" data-digit="4">4</button>
+        <button class="pad" type="button" data-digit="5">5</button>
+        <button class="pad" type="button" data-digit="6">6</button>
+        <button class="pad" type="button" data-digit="7">7</button>
+        <button class="pad" type="button" data-digit="8">8</button>
+        <button class="pad" type="button" data-digit="9">9</button>
+        <button class="pad zero" type="button" data-digit="0">0</button>
+      </div>
+    </div>
+
+    <p class="hint" id="hintText">Hotkeys: Space start/pause, R reset, C clear. Drag the bottom-right corner to resize.</p>
+    </div>
+    <button class="resize-handle" id="resizeHandle" type="button" aria-label="Resize timer"></button>
+  </main>
+
+  <script>
+    const digitButtons = [...document.querySelectorAll('.digit')];
+    const startPauseBtn = document.getElementById('startPause');
+    const resetBtn = document.getElementById('reset');
+    const clearBtn = document.getElementById('clear');
+    const presetButtons = [...document.querySelectorAll('.preset')];
+    const padButtons = [...document.querySelectorAll('.pad')];
+    const display = document.getElementById('display');
+    const appRoot = document.getElementById('appRoot');
+    const appInner = document.getElementById('appInner');
+    const resizeHandle = document.getElementById('resizeHandle');
+    const timerModeBtn = document.getElementById('timerModeBtn');
+    const stopwatchModeBtn = document.getElementById('stopwatchModeBtn');
+    const titleLabel = document.getElementById('titleLabel');
+    const presetRow = document.getElementById('presetRow');
+    const editor = document.getElementById('editor');
+    const hintText = document.getElementById('hintText');
+
+    const MAX_SECONDS = 359999;
+    const MIN_SCALE = 1;
+    const FALLBACK_MIN_SCALE = 0.7;
+    const MAX_SCALE = 1.7;
+    const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+    let mode = 'timer';
+    let editDigits = ['0', '0', '0', '0', '0', '0'];
+    let selectedIndex = 0;
+    let timerRemainingSeconds = 0;
+    let timerInitialSeconds = 0;
+    let stopwatchElapsedMs = 0;
+    let runningRefTime = 0;
+    let isRunning = false;
+    let tickerId = null;
+    let endFlashTimeoutId = null;
+    let lastScale = 0;
+    let baseInnerWidth = 700;
+    let baseInnerHeight = 720;
+    let minAppWidthPx = 660;
+    let minAppHeightPx = 640;
+    let isResizing = false;
+    let resizeCenterX = 0;
+    let resizeCenterY = 0;
+
+    const digitsToSeconds = (digits) => {
+      const hours = Number(digits[0] + digits[1]);
+      const minutes = Number(digits[2] + digits[3]);
+      const seconds = Number(digits[4] + digits[5]);
+      return hours * 3600 + minutes * 60 + seconds;
+    };
+
+    const secondsToDigits = (totalSeconds) => {
+      const safe = clamp(Math.floor(totalSeconds), 0, MAX_SECONDS);
+      const hours = Math.floor(safe / 3600);
+      const minutes = Math.floor((safe % 3600) / 60);
+      const seconds = safe % 60;
+      return [
+        ...String(hours).padStart(2, '0'),
+        ...String(minutes).padStart(2, '0'),
+        ...String(seconds).padStart(2, '0')
+      ];
+    };
+
+    const setScaleFromRoot = () => {
+      const appStyles = getComputedStyle(appRoot);
+      const padX = parseFloat(appStyles.paddingLeft) + parseFloat(appStyles.paddingRight);
+      const padY = parseFloat(appStyles.paddingTop) + parseFloat(appStyles.paddingBottom);
+      const availableW = Math.max(1, appRoot.clientWidth - padX);
+      const availableH = Math.max(1, appRoot.clientHeight - padY);
+      const scaleW = availableW / baseInnerWidth;
+      const scaleH = availableH / baseInnerHeight;
+      const canHoldBase = appRoot.clientWidth >= minAppWidthPx - 1 && appRoot.clientHeight >= minAppHeightPx - 1;
+      const minScale = canHoldBase ? MIN_SCALE : FALLBACK_MIN_SCALE;
+      const scale = clamp(Math.min(scaleW, scaleH), minScale, MAX_SCALE);
+      if (Math.abs(scale - lastScale) < 0.001) return;
+      lastScale = scale;
+      appInner.style.transform = `scale(${scale})`;
+    };
+
+    const applySizeBounds = () => {
+      const maxW = Math.max(320, Math.floor(window.innerWidth - 24));
+      const maxH = Math.max(320, Math.floor(window.innerHeight - 24));
+      const effectiveMinW = Math.min(minAppWidthPx, maxW);
+      const effectiveMinH = Math.min(minAppHeightPx, maxH);
+
+      appRoot.style.minWidth = `${effectiveMinW}px`;
+      appRoot.style.minHeight = `${effectiveMinH}px`;
+
+      const currentW = appRoot.clientWidth;
+      const currentH = appRoot.clientHeight;
+      if (currentW < effectiveMinW) appRoot.style.width = `${effectiveMinW}px`;
+      if (currentH < effectiveMinH) appRoot.style.height = `${effectiveMinH}px`;
+      if (currentW > maxW) appRoot.style.width = `${maxW}px`;
+      if (currentH > maxH) appRoot.style.height = `${maxH}px`;
+    };
+
+    const beginResize = (event) => {
+      event.preventDefault();
+      const rect = appRoot.getBoundingClientRect();
+      resizeCenterX = rect.left + rect.width / 2;
+      resizeCenterY = rect.top + rect.height / 2;
+      isResizing = true;
+      resizeHandle.setPointerCapture(event.pointerId);
+    };
+
+    const moveResize = (event) => {
+      if (!isResizing) return;
+      const maxW = Math.max(320, Math.floor(window.innerWidth - 24));
+      const maxH = Math.max(320, Math.floor(window.innerHeight - 24));
+      const effectiveMinW = Math.min(minAppWidthPx, maxW);
+      const effectiveMinH = Math.min(minAppHeightPx, maxH);
+
+      const nextW = clamp(Math.round((event.clientX - resizeCenterX) * 2), effectiveMinW, maxW);
+      const nextH = clamp(Math.round((event.clientY - resizeCenterY) * 2), effectiveMinH, maxH);
+
+      appRoot.style.width = `${nextW}px`;
+      appRoot.style.height = `${nextH}px`;
+      setScaleFromRoot();
+    };
+
+    const endResize = (event) => {
+      if (!isResizing) return;
+      isResizing = false;
+      if (event.pointerId !== undefined && resizeHandle.hasPointerCapture(event.pointerId)) {
+        resizeHandle.releasePointerCapture(event.pointerId);
+      }
+    };
+
+    const clearEndFlash = () => {
+      display.classList.remove('time-ended');
+      if (endFlashTimeoutId) {
+        clearTimeout(endFlashTimeoutId);
+        endFlashTimeoutId = null;
+      }
+    };
+
+    const triggerEndFlash = () => {
+      clearEndFlash();
+      display.classList.add('time-ended');
+      endFlashTimeoutId = setTimeout(() => {
+        display.classList.remove('time-ended');
+        endFlashTimeoutId = null;
+      }, 2800);
+    };
+
+    const renderDigits = (digits) => {
+      digitButtons.forEach((button, index) => {
+        button.textContent = digits[index];
+        const isEditable = mode === 'timer' && !isRunning;
+        button.classList.toggle('active', isEditable && index === selectedIndex);
+      });
+    };
+
+    const getDisplayedSeconds = () => {
+      if (mode === 'timer') {
+        return timerRemainingSeconds;
+      }
+      return Math.floor(stopwatchElapsedMs / 1000);
+    };
+
+    const renderTime = () => {
+      renderDigits(secondsToDigits(getDisplayedSeconds()));
+    };
+
+    const setMode = (nextMode) => {
+      if (nextMode === mode) return;
+      stopRunning();
+      clearEndFlash();
+      mode = nextMode;
+      selectedIndex = 0;
+
+      timerModeBtn.classList.toggle('active', mode === 'timer');
+      timerModeBtn.setAttribute('aria-selected', String(mode === 'timer'));
+      stopwatchModeBtn.classList.toggle('active', mode === 'stopwatch');
+      stopwatchModeBtn.setAttribute('aria-selected', String(mode === 'stopwatch'));
+
+      const timerUiVisible = mode === 'timer';
+      presetRow.classList.toggle('hidden', !timerUiVisible);
+      editor.classList.toggle('hidden', !timerUiVisible);
+
+      if (mode === 'timer') {
+        titleLabel.textContent = 'Countdown Timer';
+        hintText.textContent = 'Hotkeys: Space start/pause, R reset, C clear. Drag the bottom-right corner to resize.';
+      } else {
+        titleLabel.textContent = 'Stopwatch';
+        hintText.textContent = 'Hotkeys: Space start/pause, R reset, C clear. Drag the bottom-right corner to resize.';
+      }
+
+      renderTime();
+      updateButtons();
+    };
+
+    const updateButtons = () => {
+      const hasValue = mode === 'timer' ? timerRemainingSeconds > 0 : stopwatchElapsedMs > 0;
+      startPauseBtn.textContent = isRunning ? 'Pause' : (hasValue ? 'Resume' : 'Start');
+
+      const disableEdit = isRunning || mode !== 'timer';
+      digitButtons.forEach((button) => {
+        button.disabled = disableEdit;
+      });
+      presetButtons.forEach((button) => {
+        button.disabled = disableEdit;
+      });
+      padButtons.forEach((button) => {
+        button.disabled = disableEdit;
+      });
+    };
+
+    const stopRunning = () => {
+      if (tickerId) {
+        clearInterval(tickerId);
+        tickerId = null;
+      }
+      isRunning = false;
+      updateButtons();
+    };
+
+    const syncTimerDigits = () => {
+      editDigits = secondsToDigits(timerRemainingSeconds);
+      renderDigits(editDigits);
+      updateButtons();
+    };
+
+    const setTimerSeconds = (totalSeconds) => {
+      stopRunning();
+      clearEndFlash();
+      timerRemainingSeconds = clamp(Math.floor(totalSeconds), 0, MAX_SECONDS);
+      timerInitialSeconds = timerRemainingSeconds;
+      selectedIndex = 0;
+      syncTimerDigits();
+    };
+
+    const clearTimer = () => {
+      stopRunning();
+      clearEndFlash();
+      editDigits = ['0', '0', '0', '0', '0', '0'];
+      timerRemainingSeconds = 0;
+      timerInitialSeconds = 0;
+      selectedIndex = 0;
+      syncTimerDigits();
+    };
+
+    const resetTimer = () => {
+      stopRunning();
+      clearEndFlash();
+      timerRemainingSeconds = timerInitialSeconds;
+      syncTimerDigits();
+    };
+
+    const tickTimer = () => {
+      const secondsLeft = Math.max(0, Math.ceil((runningRefTime - Date.now()) / 1000));
+      timerRemainingSeconds = secondsLeft;
+      syncTimerDigits();
+
+      if (secondsLeft === 0) {
+        stopRunning();
+        triggerEndFlash();
+      }
+    };
+
+    const tickStopwatch = () => {
+      stopwatchElapsedMs = Date.now() - runningRefTime;
+      renderTime();
+      updateButtons();
+    };
+
+    const startCurrentMode = () => {
+      if (isRunning) return;
+
+      clearEndFlash();
+
+      if (mode === 'timer') {
+        if (timerRemainingSeconds <= 0) return;
+        runningRefTime = Date.now() + timerRemainingSeconds * 1000;
+        isRunning = true;
+        updateButtons();
+        tickerId = setInterval(tickTimer, 120);
+        tickTimer();
+        return;
+      }
+
+      runningRefTime = Date.now() - stopwatchElapsedMs;
+      isRunning = true;
+      updateButtons();
+      tickerId = setInterval(tickStopwatch, 120);
+      tickStopwatch();
+    };
+
+    const pauseCurrentMode = () => {
+      if (!isRunning) return;
+
+      if (mode === 'timer') {
+        timerRemainingSeconds = Math.max(0, Math.ceil((runningRefTime - Date.now()) / 1000));
+        syncTimerDigits();
+      } else {
+        stopwatchElapsedMs = Date.now() - runningRefTime;
+        renderTime();
+      }
+
+      stopRunning();
+    };
+
+    const toggleStartPause = () => {
+      if (isRunning) {
+        pauseCurrentMode();
+      } else {
+        startCurrentMode();
+      }
+    };
+
+    const resetCurrentMode = () => {
+      if (mode === 'timer') {
+        resetTimer();
+        return;
+      }
+      stopRunning();
+      stopwatchElapsedMs = 0;
+      renderTime();
+      updateButtons();
+    };
+
+    const clearCurrentMode = () => {
+      if (mode === 'timer') {
+        clearTimer();
+        return;
+      }
+      stopRunning();
+      stopwatchElapsedMs = 0;
+      renderTime();
+      updateButtons();
+    };
+
+    const updateSelectedDigit = (value, shouldAdvance = true) => {
+      if (isRunning || mode !== 'timer') return;
+
+      clearEndFlash();
+
+      const nextDigits = [...editDigits];
+      nextDigits[selectedIndex] = value;
+
+      const rawMinutes = Number(nextDigits[2] + nextDigits[3]);
+      const rawSeconds = Number(nextDigits[4] + nextDigits[5]);
+      const minutes = clamp(rawMinutes, 0, 59);
+      const seconds = clamp(rawSeconds, 0, 59);
+
+      nextDigits[2] = String(minutes).padStart(2, '0')[0];
+      nextDigits[3] = String(minutes).padStart(2, '0')[1];
+      nextDigits[4] = String(seconds).padStart(2, '0')[0];
+      nextDigits[5] = String(seconds).padStart(2, '0')[1];
+
+      editDigits = nextDigits;
+      timerRemainingSeconds = digitsToSeconds(editDigits);
+      timerInitialSeconds = timerRemainingSeconds;
+
+      if (shouldAdvance && selectedIndex < 5) {
+        selectedIndex += 1;
+      }
+
+      renderDigits(editDigits);
+      updateButtons();
+    };
+
+    digitButtons.forEach((button) => {
+      button.addEventListener('click', () => {
+        if (isRunning || mode !== 'timer') return;
+        selectedIndex = Number(button.dataset.index);
+        renderDigits(editDigits);
+      });
+    });
+
+    presetButtons.forEach((button) => {
+      button.addEventListener('click', () => {
+        if (mode !== 'timer') return;
+        setTimerSeconds(Number(button.dataset.seconds));
+      });
+    });
+
+    padButtons.forEach((button) => {
+      button.addEventListener('click', () => {
+        if (mode !== 'timer') return;
+        updateSelectedDigit(button.dataset.digit, true);
+      });
+    });
+
+    startPauseBtn.addEventListener('click', toggleStartPause);
+    resetBtn.addEventListener('click', resetCurrentMode);
+    clearBtn.addEventListener('click', clearCurrentMode);
+
+    timerModeBtn.addEventListener('click', () => {
+      setMode('timer');
+    });
+
+    stopwatchModeBtn.addEventListener('click', () => {
+      setMode('stopwatch');
+    });
+
+    resizeHandle.addEventListener('pointerdown', beginResize);
+    resizeHandle.addEventListener('pointermove', moveResize);
+    resizeHandle.addEventListener('pointerup', endResize);
+    resizeHandle.addEventListener('pointercancel', endResize);
+    resizeHandle.addEventListener('lostpointercapture', endResize);
+
+    window.addEventListener('keydown', (event) => {
+      const key = event.key.toLowerCase();
+
+      if (key === ' ' || event.code === 'Space') {
+        event.preventDefault();
+        toggleStartPause();
+        return;
+      }
+
+      if (key === 'r') {
+        event.preventDefault();
+        resetCurrentMode();
+        return;
+      }
+
+      if (key === 'c') {
+        event.preventDefault();
+        clearCurrentMode();
+        return;
+      }
+
+      if (mode !== 'timer' || isRunning) return;
+
+      if (/^[0-9]$/.test(key)) {
+        event.preventDefault();
+        updateSelectedDigit(key, true);
+        return;
+      }
+
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        selectedIndex = Math.max(0, selectedIndex - 1);
+        renderDigits(editDigits);
+        return;
+      }
+
+      if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        selectedIndex = Math.min(5, selectedIndex + 1);
+        renderDigits(editDigits);
+        return;
+      }
+
+      if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+        event.preventDefault();
+        const current = Number(editDigits[selectedIndex]);
+        const next = event.key === 'ArrowUp' ? (current + 1) % 10 : (current + 9) % 10;
+        updateSelectedDigit(String(next), false);
+      }
+    });
+
+    const resizeObserver = new ResizeObserver(() => {
+      setScaleFromRoot();
+    });
+    resizeObserver.observe(appRoot);
+
+    window.addEventListener('resize', () => {
+      applySizeBounds();
+      setScaleFromRoot();
+    });
+
+    syncTimerDigits();
+    baseInnerWidth = appInner.offsetWidth;
+    baseInnerHeight = appInner.offsetHeight;
+    const appStyles = getComputedStyle(appRoot);
+    const padX = parseFloat(appStyles.paddingLeft) + parseFloat(appStyles.paddingRight);
+    const padY = parseFloat(appStyles.paddingTop) + parseFloat(appStyles.paddingBottom);
+    minAppWidthPx = Math.ceil(baseInnerWidth + padX);
+    minAppHeightPx = Math.ceil(baseInnerHeight + padY);
+    appRoot.style.width = `${Math.min(minAppWidthPx, Math.floor(window.innerWidth - 24))}px`;
+    appRoot.style.height = `${Math.min(minAppHeightPx, Math.floor(window.innerHeight - 24))}px`;
+    applySizeBounds();
+    setScaleFromRoot();
+    updateButtons();
+  </script>
+</body>
+</html>
