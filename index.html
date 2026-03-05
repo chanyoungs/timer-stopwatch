@@ -49,7 +49,7 @@
       box-shadow: 0 18px 60px #0000001a;
       border: 1px solid #ffffff;
       display: grid;
-      place-items: center;
+      place-items: start center;
       padding: 14px;
       position: relative;
     }
@@ -247,12 +247,6 @@
       min-width: 108px;
     }
 
-    #clear {
-      background: #fdeaea;
-      color: var(--danger);
-      min-width: 108px;
-    }
-
     .editor {
       margin-top: 18px;
       display: grid;
@@ -286,7 +280,13 @@
     }
 
     .pad.zero {
-      grid-column: 2;
+      grid-column: 1;
+    }
+
+    .pad.clear-pad {
+      grid-column: 2 / span 2;
+      background: #fdeaea;
+      color: var(--danger);
     }
 
     .digit:focus-visible,
@@ -351,6 +351,11 @@
       </h1>
     </div>
 
+    <div class="controls">
+      <button id="startPause" type="button">Start</button>
+      <button id="reset" type="button">Reset</button>
+    </div>
+
     <div class="preset-row" id="presetRow" aria-label="Preset timer durations">
       <button class="preset" type="button" data-seconds="30">30s</button>
       <button class="preset" type="button" data-seconds="60">1m</button>
@@ -359,14 +364,7 @@
       <button class="preset" type="button" data-seconds="1500">25m</button>
     </div>
 
-    <div class="controls">
-      <button id="startPause" type="button">Start</button>
-      <button id="reset" type="button">Reset</button>
-      <button id="clear" type="button">Clear</button>
-    </div>
-
     <div class="editor" id="editor" aria-label="Mouse number pad">
-      <p class="editor-label">Click a digit then tap numbers</p>
       <div class="keypad" aria-label="Number pad">
         <button class="pad" type="button" data-digit="1">1</button>
         <button class="pad" type="button" data-digit="2">2</button>
@@ -378,9 +376,10 @@
         <button class="pad" type="button" data-digit="8">8</button>
         <button class="pad" type="button" data-digit="9">9</button>
         <button class="pad zero" type="button" data-digit="0">0</button>
+        <button class="pad clear-pad" id="clear" type="button">Clear</button>
       </div>
+      <p class="editor-label">Click a digit then tap numbers</p>
     </div>
-
     <p class="hint" id="hintText">Hotkeys: Space start/pause, R reset, C clear. Drag the bottom-right corner to resize.</p>
     </div>
     <button class="resize-handle" id="resizeHandle" type="button" aria-label="Resize timer"></button>
@@ -564,13 +563,14 @@
       const timerUiVisible = mode === 'timer';
       presetRow.classList.toggle('hidden', !timerUiVisible);
       editor.classList.toggle('hidden', !timerUiVisible);
+      clearBtn.classList.toggle('hidden', !timerUiVisible);
 
       if (mode === 'timer') {
         titleLabel.textContent = 'Countdown Timer';
         hintText.textContent = 'Hotkeys: Space start/pause, R reset, C clear. Drag the bottom-right corner to resize.';
       } else {
         titleLabel.textContent = 'Stopwatch';
-        hintText.textContent = 'Hotkeys: Space start/pause, R reset, C clear. Drag the bottom-right corner to resize.';
+        hintText.textContent = 'Hotkeys: Space start/pause, R reset. Drag the bottom-right corner to resize.';
       }
 
       renderTime();
@@ -591,6 +591,7 @@
       padButtons.forEach((button) => {
         button.disabled = disableEdit;
       });
+      clearBtn.disabled = isRunning || mode !== 'timer';
     };
 
     const stopRunning = () => {
@@ -707,14 +708,8 @@
     };
 
     const clearCurrentMode = () => {
-      if (mode === 'timer') {
-        clearTimer();
-        return;
-      }
-      stopRunning();
-      stopwatchElapsedMs = 0;
-      renderTime();
-      updateButtons();
+      if (mode !== 'timer') return;
+      clearTimer();
     };
 
     const updateSelectedDigit = (value, shouldAdvance = true) => {
@@ -803,6 +798,7 @@
       }
 
       if (key === 'c') {
+        if (mode !== 'timer') return;
         event.preventDefault();
         clearCurrentMode();
         return;
